@@ -117,6 +117,33 @@ This is an independent observational toolkit. No version conversion, plug-in
 or Max device generation, hardware configuration, arbitrary rack design,
 playback guarantee or complete Ableton schema is provided.
 
+## Contributing
+
+Issues and pull requests are welcome. Contributions that improve our
+understanding of the ALS format are particularly valuable, including
+observations from different versions of Live, undocumented structures,
+compatibility findings and generation or validation failures.
+
+**Reporting issues**
+
+- Include the exact Live version, operating system and Python version where
+  relevant.
+- Describe the expected and observed behaviour, with a minimal reproducible
+  example where possible.
+- Remove personal information, private project content, filesystem paths and
+  proprietary material before sharing files or reports.
+
+**Submitting pull requests**
+
+- Keep changes focused and consistent with the existing implementation.
+- Include regression tests for fixes and new functionality.
+- Distinguish observed schema behaviour from assumptions and native Live
+  verification.
+- Run `python3 -m unittest discover -s tests -v` before submitting.
+
+For substantial changes, please open an issue first to discuss the proposed
+approach.
+
 ## Origins and future work
 
 alsSurgeon started as an investigation into what it would take to open a
