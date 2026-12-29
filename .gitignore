@@ -2,3 +2,7 @@ __pycache__/
 .DS_Store
 *.als
 *.wav
+*.asd
+inspection.json
+nodes.json.gz
+diff.json

@@ -68,7 +68,6 @@ scene changes, grooves, expression, probability groups, audio and racks.
 python3 -m als_surgeon inspect Answer.als --output inspection.json
 python3 -m als_surgeon decompose Answer.als --output nodes.json.gz
 python3 -m als_surgeon validate Answer.als
-python3 -m als_surgeon compare Answer.als Edited.als --output diff.json
 python3 -m unittest discover -s tests
 ```
 
@@ -100,6 +99,12 @@ Edits patch UTF-8 bytes, preserve all other decompressed bytes, and require a
 matching source hash and a passing result. They do not update related labels,
 automation or media. An edit cannot enable an empty Simpler or Sampler slot.
 Inspect the diff before using the copy.
+
+To save the comparison as a JSON report, run
+
+```sh
+python3 -m als_surgeon compare Answer.als Edited.als --output diff.json
+```
 
 ## Explore the schema
 
