@@ -9,7 +9,7 @@ from pathlib import Path
 
 from als_surgeon import (AlsInspectionError, Device, Set, Track, build, compare, definition,
                          edit_copy, resolve_key, validate, write)
-from test_generation import content, structure
+from test_generation import content, signal, structure
 
 
 class SchemaTests(unittest.TestCase):
@@ -68,6 +68,30 @@ class SchemaTests(unittest.TestCase):
             self.assertIn("PerNoteEventList/@NoteId", findings["reference_unresolved"])
             self.assertIn("PointeeId/@Value", findings["reference_unresolved"])
             self.assertIn("NoteId/@NoteId", findings["reference_unresolved"])
+
+    def test_enabled_sampler_requires_matching_slot_state(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            wav = Path(tmp, "Probe.wav")
+            wav.write_bytes(signal())
+            src, dst = Path(tmp, "source.als"), Path(tmp, "copy.als")
+            spec = Set([Track("Midi", "Sampler", [Device("MultiSampler", sample=wav)])])
+            write(spec, src)
+            report = validate(src)
+            self.assertEqual(report["status"], "within_definition")
+            with self.assertRaisesRegex(ValueError, "invalid_sampler_slot"):
+                edit_copy(src, dst, {".//MultiSampler/Lfo/IsOn/Manual": "true"},
+                          expected_sha256=report["sha256"])
+            self.assertFalse(dst.exists())
+
+            root = build(Set([Track("Midi", "Rack", [Device("DrumGroupDevice", sample=wav)])]))
+            slot = root.find(".//OriginalSimpler/Filter/Slot/Value")
+            slot.clear()
+            for state in (None, "SimplerLfo"):
+                if state:
+                    ET.SubElement(slot, state)
+                dst.write_bytes(ET.tostring(root))
+                findings = validate(dst)["findings"]
+                self.assertIn("OriginalSimpler/Filter", findings["invalid_sampler_slot"])
 
     def test_copy_preserves_unrelated_xml(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -9,7 +9,7 @@ import wave
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from als_surgeon import Clip, Device, Note, Scene, Set, Track, devices, validate, write
+from als_surgeon import Clip, Device, Note, Scene, Set, Track, build, devices, validate, write
 from als_surgeon.schema import holder_names
 
 
@@ -75,7 +75,9 @@ def device_set(wav):
     effects = [n for n in devices() if n not in instruments + midi]
 
     def device(tag):
-        if tag in {"DrumGroupDevice", "InstrumentImpulse", "OriginalSimpler", "MultiSampler", "Hybrid"}:
+        if tag == "MultiSampler":
+            return Device(tag, {"Lfo/IsOn": True, "Pitch/Envelope/IsOn": True}, sample=wav)
+        if tag in {"DrumGroupDevice", "InstrumentImpulse", "OriginalSimpler", "Hybrid"}:
             return Device(tag, sample=wav)
         if tag == "Gate":
             return Device(tag, {"SideListen": True}, sidechain="Probe input")
@@ -98,13 +100,65 @@ def generate(directory):
 
 
 class GenerationTests(unittest.TestCase):
+    def test_empty_looper(self):
+        root = build(Set([Track("Audio", "Loop", [Device("Looper")])]))
+        looper = root.find(".//Looper")
+        self.assertIsNone(looper.find("SavedBuffer").text)
+        for field in ("SavedSampleRate", "SavedChannelCount", "SavedTempo",
+                      "SavedLengthInFrames", "SavedLengthInBeats"):
+            with self.subTest(field=field):
+                self.assertEqual(looper.find(field).get("Value"), "-1")
+
+    def test_enabled_sampler_slots_have_initial_state(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            wav = Path(tmp, "Probe.wav")
+            wav.write_bytes(signal())
+            root = build(device_set(wav), wav.parent)
+
+        # Include both the standalone Simpler and the one inside the drum rack.
+        expected = {"Filter": "SimplerFilter", "Lfo": "SimplerLfo", "Pitch/Envelope": "SimplerPitchEnvelope"}
+        enabled = 0
+        for device in root.findall(".//Devices/*"):
+            if device.tag not in ("OriginalSimpler", "MultiSampler"):
+                continue
+            for path, tag in expected.items():
+                if device.find(path + "/IsOn/Manual").get("Value") != "true":
+                    continue
+                enabled += 1
+                with self.subTest(device=device.tag, module=path):
+                    state = device.findall(path + "/Slot/Value/*")
+                    self.assertEqual([node.tag for node in state], [tag])
+        self.assertEqual(enabled, 9)
+
+    def test_sampler_switches_are_independent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            wav = Path(tmp, "Probe.wav")
+            wav.write_bytes(signal())
+            tracks = []
+            for name in ("Lfo", "Pitch/Envelope", "Default"):
+                params = {} if name == "Default" else {name + "/IsOn": True, "Filter/IsOn": False}
+                tracks.append(Track("Midi", name, [Device("MultiSampler", params, sample=wav)]))
+            path = Path(tmp, "samplers.als")
+            write(Set(tracks), path)
+            root = ET.fromstring(gzip.decompress(path.read_bytes()))
+            for track, device in zip(tracks, root.iter("MultiSampler"), strict=True):
+                for module in ("Lfo", "Pitch/Envelope"):
+                    with self.subTest(track=track.name, module=module):
+                        slot = device.find(module + "/Slot/Value")
+                        self.assertEqual(len(slot), int(module == track.name))
+                self.assertIsNotNone(device.find("Filter/Slot/Value/SimplerFilter"))
+
+            for tag in ("OriginalSimpler", "MultiSampler"):
+                device = Device(tag, {"Shaper/IsOn": True}, sample=wav)
+                with self.subTest(tag=tag), self.assertRaisesRegex(ValueError, "Shaper"):
+                    build(Set([Track("Midi", tag, [device])]))
+
     def test_three_specs(self):
-        # Complete public XML, compared with the original writer using the same
-        # sanitised components. Only FileRef/Path depends on the test directory.
+        # Only FileRef/Path depends on the test directory.
         expected = {
             "01-Structure": ("8d1b92cdc4a0bc51cbc52bb1b079eb450a13f9698aa68c8d86aeafb9159f99f5", 0),
             "02-Content": ("c10444fe8813f8b2d315b3cd5dfdb4b8a75856fda3c35df9495e6976eaf9068c", 2),
-            "03-Devices": ("f643212836e3b6b9684ff0e133fe3501aa400cd042ad463a57b06ba0c482d48f", 6),
+            "03-Devices": ("2e739cb842437ca7f8a79c3abf45543fea0f0d73205e4e25109f071deafe1d9a", 6),
         }
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp).resolve()

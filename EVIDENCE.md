@@ -2,66 +2,62 @@
 
 ## Generation
 
-On 2026-12-29, all three [public test Sets](tests/test_generation.py) opened,
-saved and reopened without warnings in **Live 12.4.17 Suite**. The three
-inputs and the impulse WAV matched the run manifest. The inputs also matched
-the public XML digests after normalising the absolute sample path. All six
-Sets passed structural and reference validation for `12.0_12402/5`.
+All [three test Sets](tests/test_generation.py) opened, saved and reopened
+without warnings in **Live 12.4.17 Suite**. The generated and saved files
+passed structural and reference validation for `12.0_12402/5`. Tests check
+the generated XML digest after normalising only the absolute sample path.
+The generated header identifies Live 12.4.6. Opening in that build and audio
+playback are untested.
 
-Each column counts distinct XML paths reported by `compare` between a generated
-Set and its own Live save. The earlier run used the original research components.
+| Set | Coverage | Changed XML paths |
+| --- | --- | ---: |
+| Structure | Nested groups, Main and group routing, two returns, sends, eight scenes including 108 BPM in 3/4, two locators | 14 |
+| Content | Session and Arrangement clips, note expression, probability group, groove, pan modulation, volume automation, warp markers and fades | 25 |
+| Devices | 91 devices of 71 types across 35 chains, 17 rack mappings, four variations, Gate sidechain and six sample links | 49 |
 
-| Set | What survived the public round trip | Public paths changed | Earlier paths changed |
-| --- | --- | ---: | ---: |
-| Structure | Nested groups, Main and group routing, two returns, sends, eight scenes including 108 BPM in 3/4, two locators | 14 | 14 |
-| Content | Session and Arrangement clips, note expression, probability group, groove, pan modulation, volume automation, warp markers and fades | 25 | 31 |
-| Devices | 91 devices of 71 types in order across 35 chains, 17 rack mappings, four variations, Gate sidechain and sample links | 1,427 | 50 |
+`compare` groups differences by XML path. Structure and Content preserved the
+tested routing and musical events. Live updated metadata and display values.
+Both Content sample links resolved to the same WAV. The groove time and
+volume point retained their values at double and single precision respectively.
 
-**Devices gained seven subtrees.** Both Simpler instances, including the one
-in the drum rack, had enabled but empty filter, low-frequency oscillator and
-pitch envelope slots. Sampler had an enabled but empty filter slot. Live
-populated all seven on save, accounting for 1,379 added XML nodes. It assigned
-143 new automation targets and 112 modulation targets, advancing
-`NextPointeeId` from 24805 to 25060. No existing nodes were removed or
-reordered. Existing control values and envelope targets were unchanged.
+For a native check, open the generated Set, record any repair or media
+warnings, save to a separate path, close and reopen the copy. Validate both
+files and compare the saved copy with the untouched input. Check device order,
+control values, automation targets, routing and sample links.
 
-Live also renumbered MIDI controls under `NoteAlgorithms`, updated display
-names, colours and sample metadata, and wrote `-1` for the empty Looper's
-saved recording properties. All eight sample references still resolved to
-the original WAV. The two numeric changes in Content preserved the groove
-time at double precision and the volume point at single precision.
+### Devices comparison
 
-These checks cover the three public inputs only. Playback, including the
-audible effect of the added device state, was not tested. The generated
-header identifies Live 12.4.6. Opening in that build remains untested.
+Live preserved all 58,067 elements in order, all 4,092 `Manual` values and
+all target IDs and references. The nine enabled Simpler and Sampler slots
+matched exactly, including Sampler's LFO and pitch envelope. The empty
+Looper retained `-1` in all five recording fields.
 
-### Public components
+The 49 paths account for 127 attribute changes.
 
-`components.json.gz` contains XML fragments for assembly. No source Set is
-required. The original fragments still encoded named preset settings and
-sample-specific values even after their paths were removed. Public fragments
-use per-control observations across Live 12 Sets, excluding file preset
-references when collecting common values. The nested effects rack was rebuilt
-from separate components, macro variations replaced with simple test values,
-and sample references and region ends bound at write time. The examples and
-tests need no external media. The tests synthesize a quiet impulse WAV.
+| Paths | Attributes | What changed on save |
+| ---: | ---: | --- |
+| 1 | 2 | Live creator and build revision |
+| 12 | 83 | MIDI control IDs under `NoteAlgorithms`. Control names, order and rack mappings stayed intact. |
+| 11 | 16 | Effective return and rack chain names, plus chain colours |
+| 18 | 18 | Relative paths, checksums and timestamps. All six relative and absolute links resolved to the same WAV. |
+| 5 | 6 | Track selection and highlight, Session scroll position, Sampler page and StringStudio tab |
+| 2 | 2 | DrumCell and InstrumentImpulse `SamplesToAutoWarp` changed from 1 to 0. Sample durations and rates stayed intact. The playback effect is unknown. |
 
-The public API and original writer produced identical decompressed XML when
-given the same sanitised component state, after replacing only the absolute
-path to Probe.wav. Tests pin the **public** XML digests.
+### Component state
 
-A separate comparison with the original private outputs found **26, 26 and
-969 differing attribute values** respectively after the same path adjustment.
-The first two include 24 return-effect controls, a synth serial field and a
-colour counter. The third also includes rack and other device parameters,
-sample regions and metadata. All three retained every element, child order,
-attribute name, text, ID and reference relationship, and the same clip, note
-and automation events. Device settings can change sound.
+`components.json.gz` contains standalone XML fragments with sanitised
+control settings and fixed rack structures. Sample paths and region ends are
+bound at write time. The tests create a quiet impulse WAV.
 
-To verify a changed specification natively,
-open a fresh output in 12.4.17 Suite, record any repair or media warnings,
-Save As to a different path, close and reopen that copy, then compare it with
-the generated input and check the relationships above.
+- Enabled Simpler and Sampler modules require one matching child under
+  `Slot/Value`. Disabled modules may retain state. Sampler's optional LFO and
+  pitch envelope use the same module structures as Simpler. Their starting
+  values come from Live 12.4.17's Simpler state. The writer assigns target
+  IDs across the assembled Set.
+- An empty Looper uses `-1` for saved sample rate, channel count, tempo and
+  both lengths, as observed in Live 12.4.17 saves. The schema's Looper
+  observations cover recorded buffers, so these values produce range
+  advisories and `SavedTempo` accepts an integer in a float field.
 
 ## Reading the schema
 
@@ -92,11 +88,10 @@ All 315 passed the distributed validator. They are calibration data.
 - `text_classes` distinguishes observed hex JSON and property lists from
   opaque state. No payloads, source lists or inventories are in the schema.
 
-Historically 1,611 of 1,698 other Live 11/12 Sets matched the research
-definition, including 839 of 915 from unrelated project folders. This is
-observational coverage. Live 12.3 reached only 93.69% in the original
-structural sampling exercise. Thin versions, MIDI Tools filters, mappings
-and unobserved contexts remain gaps.
+Structural sampling covered 1,698 additional Live 11/12 Sets. Of these,
+1,611 matched the observed definitions, including 839 of 915 from unrelated
+project folders. Coverage for Live 12.3 was 93.69%. Sparsely sampled versions,
+MIDI Tools filters, mappings and unobserved contexts remain gaps.
 
 ## Upgrade observations
 

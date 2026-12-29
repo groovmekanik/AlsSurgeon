@@ -14,11 +14,7 @@ import xml.etree.ElementTree as ET
 
 from . import files as surgeon
 
-# Identifier references established in the retained sets (A4). Each reference value must
-# equal an identifier held by one of the holder tags in the same file. Candidates whose
-# values matched holders no more often in their own file than in an unrelated file
-# (TakeId, LockId, TimeSignatureId, ParameterId, ReWire*TargetId and others) are
-# excluded from these rules.
+# Each non-sentinel reference must match a holder in its scope.
 ID_HOLDERS = {
     # PointeeId targets: automation and modulation targets, and clip MIDI controller targets.
     "automation_targets": ("Id", frozenset({"AutomationTarget"}), ("ControllerTargets.",), ("ModulationTarget",)),
@@ -44,6 +40,16 @@ ID_BOUNDS = {
 TRACK_TAGS = frozenset({"AudioTrack", "MidiTrack", "GroupTrack", "ReturnTrack", "MasterTrack", "MainTrack", "PreHearTrack"})
 CLIP_TAGS = frozenset({"MidiClip", "AudioClip"})
 SCOPES = ("clip", "device", "track", "file")
+SAMPLER_SLOTS = {
+    "Filter": "SimplerFilter",
+    "Lfo": "SimplerLfo",
+    "Pitch/Envelope": "SimplerPitchEnvelope",
+    "Player/SubOsc": "SimplerSubOsc",
+    "Shaper": "SimplerShaper",
+    "AuxEnv": "SimplerAuxEnvelope",
+    "AuxLfos.0": "SimplerAuxLfo",
+    "AuxLfos.1": "SimplerAuxLfo",
+}
 
 
 def holder_names(tag: str, attributes: dict) -> list[str]:
@@ -155,8 +161,8 @@ def format_version(schema: dict) -> str | None:
 def text_format(text: str) -> tuple[str, int]:
     """Classify element text as hex-encoded plist, JSON or binary, or plain text; return its size.
 
-    Live stores plug-in and Max for Live state as hex. AU preset buffers decoded to XML
-    property lists and Max blobs to NUL-terminated JSON objects in every retained set (A6).
+    Observed AU preset buffers contain XML property lists and Max blobs contain
+    NUL-terminated JSON objects.
     """
     body = "".join(text.split())
     try:
@@ -245,6 +251,13 @@ def validate_root(root: ET.Element, version_name: str, context: dict) -> tuple[d
     while pending:
         element, tags = pending.pop()
         pending.extend((child, (tags + (child.tag,))[-limit:]) for child in reversed(element))
+        if element.tag in ("OriginalSimpler", "MultiSampler"):
+            for path, expected in SAMPLER_SLOTS.items():
+                switch = element.find(path + "/IsOn/Manual")
+                if switch is not None and switch.get("Value") == "true":
+                    state = element.findall(path + "/Slot/Value/*")
+                    if len(state) != 1 or state[0].tag != expected:
+                        report("invalid_sampler_slot", f"{element.tag}/{path}")
         key, unmatched = resolve_key(keying, list(tags))
         if key is None:
             report("unobserved_context", unmatched)
@@ -288,7 +301,7 @@ def validate_root(root: ET.Element, version_name: str, context: dict) -> tuple[d
                 elif ((kind == "int" and "float" in attribute["lexical_types"])
                       or (kind == "float" and set(attribute["lexical_types"]) == {"int"}
                           and not (major is not None and major["claim_integer"]))):
-                    # Live writes integral floats without a decimal point (A3).
+                    # Live writes integral floats without a decimal point.
                     report("attribute_type_widened", item, borrowed=True)
                 else:
                     report("attribute_type_unobserved", item)
@@ -364,7 +377,7 @@ def _index():
 @lru_cache(maxsize=1)
 def _context(version):
     index = _index()
-    # The native generation probes also check probability group membership.
+    # Probability group members refer to notes in the same clip.
     references = dict(index["references"]["references"])
     references["NoteId/@NoteId"] = dict(holder_set="notes", scope="clip", enforced=True, sentinels={})
     return dict(

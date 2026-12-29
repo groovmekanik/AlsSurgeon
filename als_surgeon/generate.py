@@ -320,6 +320,18 @@ def add_devices(dest, spec, ids, directory):
                 else:
                     number(v)
                 setv(d, key + "/Manual", v)
+            if tag in ("OriginalSimpler", "MultiSampler"):
+                for path in schema.SAMPLER_SLOTS:
+                    if not device.parameters.get(path + "/IsOn"):
+                        continue
+                    slot = d.find(path + "/Slot/Value")
+                    if len(slot):
+                        continue
+                    if path not in ("Lfo", "Pitch/Envelope"):
+                        raise ValueError(f"no initial state for {tag}/{path}")
+                    # Both instruments use the same module XML. IDs are allocated after assembly.
+                    source = component("device/OriginalSimpler")
+                    slot.append(source.find(path + "/Slot/Value")[0])
         dest.append(d)
 
 
